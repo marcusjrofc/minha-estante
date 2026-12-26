@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Entrar — Minha Estante</title>
+    <link rel="stylesheet" href="/css/login.css">
+</head>
+
+<body>
+    <main class="auth-container">
+        <section class="auth-card">
+            <header class="auth-header">
+                <h1>Minha Estante</h1>
+                <p id="subtituloAuth">Entre para acessar os seus livros.</p>
+            </header>
+
+            <div class="auth-tabs" id="authTabs" role="tablist">
+                <button type="button" class="tab-btn ativo" data-tela="login" role="tab" aria-selected="true">
+                    Entrar
+                </button>
+                <button type="button" class="tab-btn" data-tela="cadastro" role="tab" aria-selected="false">
+                    Criar conta
+                </button>
+            </div>
+
+            <div id="mensagemAuth" class="mensagem-auth" role="alert" hidden></div>
+
+            <!-- 1. LOGIN -->
+            <form id="formLogin" class="auth-form" data-view="login">
+                <label for="loginEmail">E-mail</label>
+                <input type="email" id="loginEmail" name="email" autocomplete="email" placeholder="seu@email.com"
+                    required>
+
+                <label for="loginSenha">Senha</label>
+                <div class="campo-senha">
+                    <input type="password" id="loginSenha" name="senha" autocomplete="current-password"
+                        placeholder="Sua senha" required>
+                    <button type="button" class="btn-toggle-senha" aria-label="Mostrar senha"
+                        aria-pressed="false"></button>
+                </div>
+
+                <button type="submit" class="btn-principal">Entrar</button>
+
+                <button type="button" class="link-btn" data-ir="esqueci">
+                    Esqueci minha senha
+                </button>
+            </form>
+
+            <!-- 2. CADASTRO -->
+            <form id="formCadastro" class="auth-form" data-view="cadastro" hidden>
+                <label for="cadastroNome">Nome</label>
+                <input type="text" id="cadastroNome" name="nome" autocomplete="name" placeholder="Seu nome"
+                    minlength="2" required>
+
+                <label for="cadastroEmail">E-mail</label>
+                <input type="email" id="cadastroEmail" name="email" autocomplete="email" placeholder="seu@email.com"
+                    required>
+
+                <label for="cadastroSenha">Senha</label>
+                <div class="campo-senha">
+                    <input type="password" id="cadastroSenha" name="senha" autocomplete="new-password"
+                        placeholder="Mínimo 6 caracteres" minlength="6" maxlength="72" required>
+                    <button type="button" class="btn-toggle-senha" aria-label="Mostrar senha"
+                        aria-pressed="false"></button>
+                </div>
+
+                <button type="submit" class="btn-principal">Criar conta</button>
+            </form>
+
+            <!-- 3. ESQUECI MINHA SENHA (SOLICITAR CÓDIGO) -->
+            <form id="formEsqueci" class="auth-form" data-view="esqueci" hidden>
+                <label for="esqueciEmail">E-mail cadastrado</label>
+                <input type="email" id="esqueciEmail" name="email" autocomplete="email" placeholder="seu@email.com"
+                    required>
+
+                <button type="submit" class="btn-principal">Enviar código</button>
+
+                <div class="links-linha">
+                    <button type="button" class="link-btn" data-ir="redefinir">Já tenho o código</button>
+                    <button type="button" class="link-btn" data-ir="login">Voltar para o login</button>
+                </div>
+            </form>
+
+            <!-- 4. REDEFINIR SENHA (COM CÓDIGO DE 6 DÍGITOS) -->
+            <form id="formRedefinir" class="auth-form" data-view="redefinir" hidden>
+                <label for="redefEmail">E-mail</label>
+                <input type="email" id="redefEmail" name="email" autocomplete="email" placeholder="seu@email.com"
+                    required>
+
+                <label for="redefCodigo">Código de 6 dígitos</label>
+                <input type="text" id="redefCodigo" name="codigo" inputmode="numeric" autocomplete="one-time-code"
+                    placeholder="000000" maxlength="6" pattern="\d{6}" required>
+
+                <label for="redefSenha">Nova senha</label>
+                <div class="campo-senha">
+                    <input type="password" id="redefSenha" name="nova_senha" autocomplete="new-password"
+                        placeholder="Mínimo 6 caracteres" minlength="6" maxlength="72" required>
+                    <button type="button" class="btn-toggle-senha" aria-label="Mostrar senha"
+                        aria-pressed="false"></button>
+                </div>
+
+                <label for="redefConfirmar">Confirmar nova senha</label>
+                <div class="campo-senha">
+                    <input type="password" id="redefConfirmar" autocomplete="new-password"
+                        placeholder="Repita a nova senha" minlength="6" maxlength="72" required>
+                    <button type="button" class="btn-toggle-senha" aria-label="Mostrar senha"
+                        aria-pressed="false"></button>
+                </div>
+
+                <button type="submit" class="btn-principal">Redefinir senha</button>
+
+                <div class="links-linha">
+                    <button type="button" class="link-btn" data-ir="esqueci">Reenviar código</button>
+                    <button type="button" class="link-btn" data-ir="login">Voltar para o login</button>
+                </div>
+            </form>
+        </section>
+    </main>
+
+    <script src="/js/login.js"></script>
+</body>
+
+</html>
