@@ -1,13 +1,9 @@
 import { Router } from 'express';
-import { createClient } from '@libsql/client';
-import { error } from 'node:console';
+import db from './db.js';
+import { autenticar } from './authMiddleware.js';
 
 const router = Router();
-
-const db = createClient({
-    url: process.env.TURSO_DATABASE_URL,
-    authToken: process.env.TURSO_AUTH_TOKEN,
-});
+router.use(autenticar);
 
 const STATUS_VALIDOS = ['quero-ler', 'lendo', 'lido'];
 
@@ -43,31 +39,40 @@ function validarDadosLivro(body) {
     return { dados: { titulo, autor, status, pagina_atual, total_paginas, capa } };
 }
 
-// GET /api/livros - Lista todos os livros
-router.get('/', async (_req, res) => {
+// GET /api/livros - Lista apenas os livros do usuário autenticado
+router.get('/', async (req, res) => {
     try {
-        const result = await db.execute('SELECT * FROM livros ORDER BY id  DESC');
+        const result = await db.execute({
+            sql: `SELECT id, titulo, autor, status, pagina_atual, total_paginas, capa
+                  FROM livros
+                  WHERE usuario_id = ?
+                  ORDER BY id DESC`,
+            args: [req.usuarioId],
+        });
         res.json(result.rows);
     } catch (err) {
-        res.status(500).json({ erro: err.message });
+        console.error('Erro ao listar livros:', err);
+        res.status(500).json({ erro: 'Erro interno ao listar livros.' });
     }
 });
 
-// POST /api/livros - Cadastra um novo livro
+// POST /api/livros - Cadastra um novo livro vinculado ao usuário autenticado
 router.post('/', async (req, res) => {
     const { erro, dados } = validarDadosLivro(req.body);
     if (erro) return res.status(400).json({ erro });
 
     try {
         const result = await db.execute({
-            sql: `INSERT INTO livros (titulo, autor, status, pagina_atual, total_paginas, capa) VALUES (?,?,?,?,?,?)`,
+            sql: `INSERT INTO livros (titulo, autor, status, pagina_atual, total_paginas, capa, usuario_id)
+                  VALUES (?, ?, ?, ?, ?, ?, ?)`,
             args: [
                 dados.titulo,
                 dados.autor,
                 dados.status,
                 dados.pagina_atual,
                 dados.total_paginas,
-                dados.capa
+                dados.capa,
+                req.usuarioId,
             ],
         });
 
@@ -76,11 +81,12 @@ router.post('/', async (req, res) => {
             ...dados,
         });
     } catch (err) {
-        res.status(500).json({ erro: err.message });
+        console.error('Erro ao criar livro:', err);
+        res.status(500).json({ erro: 'Erro interno ao cadastrar livro.' });
     }
 });
 
-// PUT /api/livros/id: - Atualiza um livro existente
+// PUT /api/livros/:id - Atualiza um livro do usuário autenticado
 router.put('/:id', async (req, res) => {
     const id = parseId(req.params.id);
     if (!id) return res.status(400).json({ erro: 'ID inválido.' });
@@ -91,8 +97,8 @@ router.put('/:id', async (req, res) => {
     try {
         const result = await db.execute({
             sql: `UPDATE livros
-            SET titulo = ?, autor = ?, status = ?, pagina_atual = ?, total_paginas = ?, capa = ?
-            WHERE id = ?`,
+                  SET titulo = ?, autor = ?, status = ?, pagina_atual = ?, total_paginas = ?, capa = ?
+                  WHERE id = ? AND usuario_id = ?`,
             args: [
                 dados.titulo,
                 dados.autor,
@@ -101,6 +107,7 @@ router.put('/:id', async (req, res) => {
                 dados.total_paginas,
                 dados.capa,
                 id,
+                req.usuarioId,
             ],
         });
 
@@ -110,28 +117,30 @@ router.put('/:id', async (req, res) => {
 
         res.json({ id, ...dados });
     } catch (err) {
-        res.status(500).json({ erro: err.message });
+        console.error('Erro ao atualizar livro:', err);
+        res.status(500).json({ erro: 'Erro interno ao atualizar livro.' });
     }
 });
 
-// DELETE /api/livros:id - Remove um livro
+// DELETE /api/livros/:id - Remove um livro do usuário autenticado
 router.delete('/:id', async (req, res) => {
     const id = parseId(req.params.id);
     if (!id) return res.status(400).json({ erro: 'ID inválido.' });
 
     try {
         const result = await db.execute({
-            sql: 'DELETE FROM livros WHERE id = ?',
-            args: [id],
+            sql: 'DELETE FROM livros WHERE id = ? AND usuario_id = ?',
+            args: [id, req.usuarioId],
         });
 
-        if(result.rowsAffected === 0){
-            return res.status(404).json({erro: 'Livro não encontrado.'});
+        if (result.rowsAffected === 0) {
+            return res.status(404).json({ erro: 'Livro não encontrado.' });
         }
 
-        res.json({ok: true, id});
+        res.json({ ok: true, id });
     } catch (err) {
-        res.status(500).json({erro: err.message});
+        console.error('Erro ao remover livro:', err);
+        res.status(500).json({ erro: 'Erro interno ao remover livro.' });
     }
 });
 
