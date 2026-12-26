@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Minha Estante</title>
+    <link rel="stylesheet" href="./css/style.css">
+</head>
+
+<body>
+    <header class="topbar">
+        <div class="container topbar-content">
+            <a href="#" class="logo">Minha Estante</a>
+            <form class="busca" role="search">
+                <input type="search" id="inputBusca" placeholder="Buscar livro ou autor..." aria-label="Buscar livro">
+                <button type="submit" class="btn btn-outline">Buscar</button>
+            </form>
+        </div>
+    </header>
+
+    <main class="container">
+        <section class="estante-header">
+            <h1>Meus Livros</h1>
+            <button type="button" id="btnAbrirModal" class="btn btn-primary">+ Adicionar livro</button>
+        </section>
+
+        <nav class="filtros" aria-label="Filtrar livros por status">
+            <button type="button" class="filtro-btn ativo" data-filtro="todos">Todos</button>
+            <button type="button" class="filtro-btn" data-filtro="lendo">Lendo</button>
+            <button type="button" class="filtro-btn" data-filtro="lido">Lidos</button>
+            <button type="button" class="filtro-btn" data-filtro="quero-ler">Quero ler</button>
+        </nav>
+
+        <!-- O JS renderiza os cards aqui -->
+        <section class="grade-livros" id="gradeLivros"></section>
+    </main>
+
+    <!-- Modal nativo do HTML -->
+    <dialog id="modalLivro" class="modal">
+        <div class="modal-header">
+            <h2 id="modalTitulo">Adicionar novo livro</h2>
+            <button type="button" id="btnFecharModal" class="btn-fechar" aria-label="Fechar">&times;</button>
+        </div>
+
+        <!-- Busca na Google Books API -->
+        <div class="busca-api-box" id="buscaApiBox">
+            <div class="busca-api">
+                <input type="text" id="buscaApiInput" placeholder="Buscar na Google Books (ex.: O Hobbit)...">
+                <button type="button" id="btnBuscarApi" class="btn btn-outline">Buscar</button>
+            </div>
+            <div id="resultadosApi" class="resultados-api"></div>
+        </div>
+
+        <form id="formLivro" class="form-livro">
+            <input type="hidden" id="livroId">
+
+            <div class="campo">
+                <label for="titulo">Título</label>
+                <input type="text" id="titulo" placeholder="Ex.: Capitães da Areia" required>
+            </div>
+
+            <div class="campo">
+                <label for="autor">Autor</label>
+                <input type="text" id="autor" placeholder="Ex.: Jorge Amado" required>
+            </div>
+
+            <div class="campo">
+                <label for="status">Status</label>
+                <select id="status">
+                    <option value="quero-ler">Quero ler</option>
+                    <option value="lendo">Lendo</option>
+                    <option value="lido">Lido</option>
+                </select>
+            </div>
+
+            <div class="linha-dupla">
+                <div class="campo">
+                    <label for="paginaAtual">Página atual</label>
+                    <input type="number" id="paginaAtual" min="0" value="0">
+                </div>
+
+                <div class="campo">
+                    <label for="totalPaginas">Total de páginas</label>
+                    <input type="number" id="totalPaginas" min="0" value="0">
+                </div>
+            </div>
+
+            <div class="campo">
+                <label for="capa">URL da capa <span>(opcional)</span></label>
+                <input type="url" id="capa" placeholder="https://...">
+            </div>
+
+            <div class="modal-acoes">
+                <button type="button" id="btnCancelarModal" class="btn btn-outline">Cancelar</button>
+                <button type="submit" class="btn btn-primary">Salvar na estante</button>
+            </div>
+        </form>
+    </dialog>
+
+    <script src="./js/script.js"></script>
+</body>
+
+</html>
