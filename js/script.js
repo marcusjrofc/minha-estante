@@ -50,6 +50,95 @@ const campoAutor = document.getElementById('autor');
 const campoTotalPaginas = document.getElementById('totalPaginas');
 const campoCapa = document.getElementById('capa');
 
+async function buscarTotalPaginas(livro) {
+    const autorPrincipal =
+        livro.autor && livro.autor !== 'Autor desconhecido'
+            ? livro.autor.split(',')[0].trim()
+            : '';
+
+    // 1. Se veio do Google Books: tenta detalhe do volume -> fallback na Open Library
+    if (livro.origem === 'google') {
+        if (livro.googleId) {
+            try {
+                const resp = await fetch(`https://www.googleapis.com/books/v1/volumes/${encodeURIComponent(livro.googleId)}`);
+                if (resp.ok) {
+                    const detalhe = await resp.json();
+                    const paginas =
+                        detalhe.volumeInfo?.printedPageCount ||
+                        detalhe.volumeInfo?.pageCount ||
+                        0;
+                    if (paginas > 0) return paginas;
+                }
+            } catch (erro) {
+                console.warn('Falha ao buscar detalhe no Google Books', erro);
+            }
+        }
+
+        try {
+            const params = new URLSearchParams({
+                title: livro.titulo,
+                limit: '3',
+                fields: 'number_of_pages_median'
+            });
+            if (autorPrincipal) params.set('author', autorPrincipal);
+
+            const resp = await fetch(`https://openlibrary.org/search.json?${params.toString()}`);
+            if (resp.ok) {
+                const dados = await resp.json();
+                const encontrado = dados.docs?.find((doc) => doc.number_of_pages_median > 0);
+                if (encontrado) return encontrado.number_of_pages_median;
+            }
+        } catch (erro) {
+            console.warn('Falha no fallback de páginas via Open Library:', erro);
+        }
+    }
+
+    // 2. Se veio da Open Library: tenta edição principal -> fallback no Google Books
+    if (livro.origem === 'openlibrary') {
+        if (livro.editionKey) {
+            try {
+                const resp = await fetch(
+                    `https://openlibrary.org/books/${encodeURIComponent(livro.editionKey)}.json`
+                );
+                if (resp.ok) {
+                    const edicao = await resp.json();
+                    const paginas = Number(edicao.number_of_pages) || 0;
+                    if (paginas > 0) return paginas;
+                }
+            } catch (erro) {
+                console.warn('Falha ao buscar edição na Open Library:', erro);
+            }
+        }
+
+        try {
+            const query = autorPrincipal
+                ? `intitle:${livro.titulo} inauthor:${autorPrincipal}`
+                : `intitle:${livro.titulo}`;
+            const resp = await fetch(
+                `https://www.googleapis.com/books/v1/volumes?q=${encodeURIComponent(query)}&maxResults=3`
+            );
+            if (resp.ok) {
+                const dados = await resp.json();
+                const encontrado = dados.items?.find(
+                    (item) =>
+                        item.volumeInfo?.pageCount > 0 ||
+                        item.volumeInfo?.printedPageCount > 0
+                );
+                if (encontrado) {
+                    return (
+                        encontrado.volumeInfo.pageCount ||
+                        encontrado.volumeInfo.printedPageCount
+                    );
+                }
+            }
+        } catch (erro) {
+            console.warn('Falha no fallback de páginas via Google Books:', erro);
+        }
+    }
+
+    return 0;
+}
+
 function renderizarResultadosApi(livros) {
     resultadosApi.innerHTML = '';
 
@@ -65,13 +154,28 @@ function renderizarResultadosApi(livros) {
             </div>
         `;
 
-        botao.addEventListener('click', () => {
+        botao.addEventListener('click', async () => {
             campoTitulo.value = livro.titulo;
             campoAutor.value = livro.autor;
-            campoTotalPaginas.value = livro.paginas;
             campoCapa.value = livro.capa;
             resultadosApi.innerHTML = '';
             buscaApiInput.value = '';
+
+            if (livro.paginas > 0) {
+                campoTotalPaginas.value = livro.paginas;
+                return;
+            }
+
+            const tituloSelecionado = livro.titulo;
+            campoTotalPaginas.value = '';
+            campoTotalPaginas.placeholder = 'Buscando páginas...';
+
+            const paginasExtras = await buscarTotalPaginas(livro);
+
+            campoTotalPaginas.placeholder = '';
+            if (campoTitulo.value === tituloSelecionado && !campoTotalPaginas.value) {
+                campoTotalPaginas.value = paginasExtras || 0;
+            }
         });
 
         resultadosApi.appendChild(botao);
@@ -98,7 +202,9 @@ async function pesquisarLivrosNaApi() {
                         titulo: info.title || 'Sem título',
                         autor: info.authors ? info.authors.join(', ') : 'Autor desconhecido',
                         paginas: info.pageCount || 0,
-                        capa: info.imageLinks?.thumbnail?.replace('http://', 'https://') || ''
+                        capa: info.imageLinks?.thumbnail?.replace('http://', 'https://') || '',
+                        origem: 'google',
+                        googleId: item.id || ''
                     };
                 });
                 renderizarResultadosApi(livros);
@@ -113,7 +219,7 @@ async function pesquisarLivrosNaApi() {
 
     // 2ª tentativa (plano B): Open Library
     try {
-        const urlOpen = `https://openlibrary.org/search.json?q=${encodeURIComponent(termo)}&limit=5`;
+        const urlOpen = `https://openlibrary.org/search.json?q=${encodeURIComponent(termo)}&limit=5&fields=title,author_name,number_of_pages_median,cover_i,cover_edition_key`;
         const resposta = await fetch(urlOpen);
         const dados = await resposta.json();
 
@@ -126,7 +232,9 @@ async function pesquisarLivrosNaApi() {
             titulo: doc.title || 'Sem título',
             autor: doc.author_name ? doc.author_name.join(', ') : 'Autor desconhecido',
             paginas: doc.number_of_pages_median || 0,
-            capa: doc.cover_i ? `https://covers.openlibrary.org/b/id/${doc.cover_i}-M.jpg` : ''
+            capa: doc.cover_i ? `https://covers.openlibrary.org/b/id/${doc.cover_i}-M.jpg` : '',
+            origem: 'openlibrary',
+            editionKey: doc.cover_edition_key || ''
         }));
 
         renderizarResultadosApi(livros);
