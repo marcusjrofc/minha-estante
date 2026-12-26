@@ -145,50 +145,71 @@ buscaApiInput.addEventListener('keydown', (evento) => {
 });
 
 // =========================================================
-// PASSO 3: CAMADA DE DADOS (localStorage hoje -> Turso depois)
+// PASSO 3: CAMADA DE DADOS (API Express + Turso)
 // =========================================================
-const STORAGE_KEY = 'minha_estante_livros';
+const API_URL = '/api/livros';
+
+async function requisicaoJson(url, opcoes = {}) {
+    const resposta = await fetch(url, opcoes);
+    const dados = await resposta.json().catch(() => ({}));
+
+    if (!resposta.ok) {
+        throw new Error(dados.erro || 'Erro ao comunicar com o servidor.');
+    }
+
+    return dados;
+}
 
 const apiLivros = {
-    async listar() {
-        const salvo = localStorage.getItem(STORAGE_KEY);
-        return salvo ? JSON.parse(salvo) : [];
+    listar() {
+        return requisicaoJson(API_URL);
     },
 
-    async criar(dados) {
-        const livros = await this.listar();
-        const novoLivro = { id: String(Date.now()), ...dados };
-        livros.unshift(novoLivro);
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(livros));
-        return novoLivro;
+    criar(dados) {
+        return requisicaoJson(API_URL, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(dados)
+        });
     },
 
-    async atualizar(id, dados) {
-        const livros = await this.listar();
-        const atualizados = livros.map((l) => (l.id === id ? { ...l, ...dados } : l));
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(atualizados));
+    atualizar(id, dados) {
+        return requisicaoJson(`${API_URL}/${id}`, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(dados)
+        });
     },
 
-    async remover(id) {
-        const livros = await this.listar();
-        const filtrados = livros.filter((l) => l.id !== id);
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(filtrados));
+    remover(id) {
+        return requisicaoJson(`${API_URL}/${id}`, {
+            method: 'DELETE'
+        });
     }
 };
+
+
 
 // =========================================================
 // ELEMENTOS E ESTADO DA ESTANTE
 // =========================================================
 let listaLivros = [];
+let filtroAtual = 'todos';
+let termoBusca = '';
 
 const gradeLivros = document.getElementById('gradeLivros');
 const modalTitulo = document.getElementById('modalTitulo');
 const buscaApiBox = document.getElementById('buscaApiBox');
 
 const formLivro = document.getElementById('formLivro');
+const btnSalvar = formLivro.querySelector('button[type="submit"]');
 const campoId = document.getElementById('livroId');
 const campoStatus = document.getElementById('status');
 const campoPaginaAtual = document.getElementById('paginaAtual');
+
+const formBusca = document.querySelector('.busca');
+const inputBusca = document.getElementById('inputBusca');
+const botoesFiltro = document.querySelectorAll('.filtro-btn');
 
 const ROTULOS_STATUS = {
     'lendo': 'Lendo',
@@ -202,10 +223,10 @@ function calcularPorcentagem(atual, total) {
 }
 
 // =========================================================
-// RENDERIZAÇÃO DOS CARDS
+// RENDERIZAÇÃO, FILTROS E BUSCA NA ESTANTE
 // =========================================================
 function renderizarEstante(livrosParaExibir = listaLivros) {
-    if (livrosParaExibir.length === 0) {
+    if (listaLivros.length === 0) {
         gradeLivros.innerHTML = `
             <div class="estado-vazio">
                 <p>Sua estante ainda está vazia. Clique em "+ Adicionar livro" para começar.</p>
@@ -214,21 +235,30 @@ function renderizarEstante(livrosParaExibir = listaLivros) {
         return;
     }
 
+    if (livrosParaExibir.length === 0) {
+        gradeLivros.innerHTML = `
+            <div class="estado-vazio">
+                <p>Nenhum livro encontrado para esse filtro ou busca.</p>
+            </div>
+        `;
+        return;
+    }
+
     gradeLivros.innerHTML = livrosParaExibir
         .map((livro) => {
-            const pct = calcularPorcentagem(livro.paginaAtual, livro.totalPaginas);
+            const pct = calcularPorcentagem(livro.pagina_atual, livro.total_paginas);
             const capaHtml = livro.capa
                 ? `<img class="capa-img" src="${escaparHtml(livro.capa)}" alt="Capa de ${escaparHtml(livro.titulo)}">`
                 : `<div class="capa-placeholder">Sem capa</div>`;
 
             const progressoHtml =
-                livro.status === 'lendo' && livro.totalPaginas > 0
+                livro.status === 'lendo' && livro.total_paginas > 0
                     ? `
                         <div class="progresso-box">
                             <div class="barra-fundo">
                                 <div class="barra-preenchida" style="width: ${pct}%;"></div>
                             </div>
-                            <small>${pct}% (${livro.paginaAtual}/${livro.totalPaginas} págs.)</small>
+                            <small>${pct}% (${livro.pagina_atual}/${livro.total_paginas} págs.)</small>
                         </div>
                     `
                     : '';
@@ -237,13 +267,13 @@ function renderizarEstante(livrosParaExibir = listaLivros) {
                 <article class="card-livro">
                     ${capaHtml}
                     <div class="card-info">
-                        <span class="badge badge-${livro.status}">${ROTULOS_STATUS[livro.status]}</span>
+                        <span class="badge badge-${escaparHtml(livro.status)}">${ROTULOS_STATUS[livro.status] || escaparHtml(livro.status)}</span>
                         <h2 class="livro-titulo">${escaparHtml(livro.titulo)}</h2>
                         <p class="livro-autor">${escaparHtml(livro.autor)}</p>
                         ${progressoHtml}
                         <div class="card-acoes">
-                            <button type="button" class="btn-card" data-acao="editar" data-id="${livro.id}">Editar</button>
-                            <button type="button" class="btn-card btn-excluir" data-acao="excluir" data-id="${livro.id}">Remover</button>
+                            <button type="button" class="btn-card" data-acao="editar" data-id="${Number(livro.id)}">Editar</button>
+                            <button type="button" class="btn-card btn-excluir" data-acao="excluir" data-id="${Number(livro.id)}">Remover</button>
                         </div>
                     </div>
                 </article>
@@ -252,9 +282,53 @@ function renderizarEstante(livrosParaExibir = listaLivros) {
         .join('');
 }
 
+function aplicarFiltros() {
+    const termo = normalizarTexto(termoBusca.trim());
+
+    const filtrados = listaLivros.filter((livro) => {
+        const bateStatus = filtroAtual === 'todos' || livro.status === filtroAtual;
+        const bateBusca =
+            !termo ||
+            normalizarTexto(livro.titulo).includes(termo) ||
+            normalizarTexto(livro.autor).includes(termo);
+
+        return bateStatus && bateBusca;
+    });
+
+    renderizarEstante(filtrados);
+}
+
+inputBusca.addEventListener('input', () => {
+    termoBusca = inputBusca.value;
+    aplicarFiltros();
+});
+
+formBusca.addEventListener('submit', (evento) => {
+    evento.preventDefault();
+    termoBusca = inputBusca.value;
+    aplicarFiltros();
+});
+
+botoesFiltro.forEach((btn) => {
+    btn.addEventListener('click', () => {
+        botoesFiltro.forEach((b) => b.classList.remove('ativo'));
+        btn.classList.add('ativo');
+        filtroAtual = btn.dataset.filtro;
+        aplicarFiltros();
+    });
+});
+
 async function carregarEstante() {
-    listaLivros = await apiLivros.listar();
-    renderizarEstante();
+    try {
+        listaLivros = await apiLivros.listar();
+        aplicarFiltros();
+    } catch (erro) {
+        gradeLivros.innerHTML = `
+            <div class="estado-vazio">
+                <p>Não foi possível carregar os livros: ${escaparHtml(erro.message)}</p>
+            </div>
+        `;
+    }
 }
 
 // =========================================================
@@ -275,8 +349,8 @@ function abrirModalEdicao(livro) {
     campoTitulo.value = livro.titulo;
     campoAutor.value = livro.autor;
     campoStatus.value = livro.status;
-    campoPaginaAtual.value = livro.paginaAtual;
-    campoTotalPaginas.value = livro.totalPaginas;
+    campoPaginaAtual.value = livro.pagina_atual ?? 0;
+    campoTotalPaginas.value = livro.total_paginas ?? 0;
     campoCapa.value = livro.capa || '';
 
     modalTitulo.textContent = 'Editar livro';
@@ -296,34 +370,45 @@ campoStatus.addEventListener('change', () => {
 formLivro.addEventListener('submit', async (evento) => {
     evento.preventDefault();
 
-    const totalPaginas = Math.max(0, Number(campoTotalPaginas.value) || 0);
-    let paginaAtual = Math.max(0, Number(campoPaginaAtual.value) || 0);
+    const total_paginas = Math.max(0, Number(campoTotalPaginas.value) || 0);
+    let pagina_atual = Math.max(0, Number(campoPaginaAtual.value) || 0);
     const status = campoStatus.value;
 
-    if (totalPaginas > 0 && paginaAtual > totalPaginas) {
-        paginaAtual = totalPaginas;
+    if (total_paginas > 0 && pagina_atual > total_paginas) {
+        pagina_atual = total_paginas;
     }
-    if (status === 'lido' && totalPaginas > 0) {
-        paginaAtual = totalPaginas;
+    if (status === 'lido' && total_paginas > 0) {
+        pagina_atual = total_paginas;
+    }
+    if (status === 'quero-ler') {
+        pagina_atual = 0;
     }
 
     const dados = {
         titulo: campoTitulo.value.trim(),
         autor: campoAutor.value.trim(),
         status,
-        paginaAtual,
-        totalPaginas,
+        pagina_atual,
+        total_paginas,
         capa: campoCapa.value.trim()
     };
 
-    if (campoId.value) {
-        await apiLivros.atualizar(campoId.value, dados);
-    } else {
-        await apiLivros.criar(dados);
-    }
+    btnSalvar.disabled = true;
 
-    modal.close();
-    await carregarEstante();
+    try {
+        if (campoId.value) {
+            await apiLivros.atualizar(campoId.value, dados);
+        } else {
+            await apiLivros.criar(dados);
+        }
+
+        modal.close();
+        await carregarEstante();
+    } catch (erro) {
+        alert(erro.message);
+    } finally {
+        btnSalvar.disabled = false;
+    }
 });
 
 gradeLivros.addEventListener('click', async (evento) => {
@@ -333,13 +418,19 @@ gradeLivros.addEventListener('click', async (evento) => {
     const { acao, id } = btn.dataset;
 
     if (acao === 'editar') {
-        const livro = listaLivros.find((l) => l.id === id);
+        const livro = listaLivros.find((l) => String(l.id) === id);
         if (livro) abrirModalEdicao(livro);
     }
 
     if (acao === 'excluir') {
-        await apiLivros.remover(id);
-        await carregarEstante();
+        if (!confirm('Remover este livro da estante?')) return;
+
+        try {
+            await apiLivros.remover(id);
+            await carregarEstante();
+        } catch (erro) {
+            alert(erro.message);
+        }
     }
 });
 
