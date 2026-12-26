@@ -259,6 +259,12 @@ const API_URL = '/api/livros';
 
 async function requisicaoJson(url, opcoes = {}) {
     const resposta = await fetch(url, opcoes);
+
+    if (resposta.status === 401) {
+        window.location.replace('/login.html');
+        throw new Error('Sessão expirada. Redirecionando para o login...');
+    }
+
     const dados = await resposta.json().catch(() => ({}));
 
     if (!resposta.ok) {
@@ -542,5 +548,48 @@ gradeLivros.addEventListener('click', async (evento) => {
     }
 });
 
+
 // Carrega os livros assim que a página abre
 carregarEstante();
+
+const nomeUsuarioEl = document.getElementById('nomeUsuario');
+const btnSair = document.getElementById('btnSair');
+
+async function carregarUsuarioLogado() {
+    if (!nomeUsuarioEl) return;
+
+    try {
+        const resposta = await fetch('/api/auth/me');
+        if (resposta.status === 401) {
+            window.location.replace('/login.html');
+            return;
+        }
+        if (!resposta.ok) return;
+
+        const dados = await resposta.json();
+        if (dados?.usuario?.nome) {
+            nomeUsuarioEl.textContent = `Olá, ${dados.usuario.nome}`;
+        }
+    } catch {
+        // Mantém a estante carregada caso haja falha momentânea ao buscar o nome
+    }
+}
+
+if (btnSair) {
+    btnSair.addEventListener('click', async () => {
+        btnSair.disabled = true;
+
+        try {
+            const resposta = await fetch('/api/auth/logout', { method: 'POST' });
+            if (!resposta.ok) {
+                throw new Error('Não foi possível sair da conta.');
+            }
+            window.location.replace('/login.html');
+        } catch (erro) {
+            btnSair.disabled = false;
+            alert(erro.message || 'Erro ao sair da conta. Tente novamente.');
+        }
+    });
+}
+
+carregarUsuarioLogado();
